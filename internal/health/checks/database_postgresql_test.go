@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
-	"sync"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -47,12 +46,11 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 
 	databaseUnavailable := errors.New("database unavailable")
 	type fields struct {
-		name      string
-		db        *sql.DB
-		version   VersionReader
-		versionMu sync.Mutex
-		loaded    bool
-		cached    string
+		name    string
+		db      *sql.DB
+		version VersionReader
+		loaded  bool
+		cached  string
 	}
 	type args struct {
 		ctx context.Context
@@ -72,7 +70,7 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 					return "16.4", nil
 				},
 			},
-			args: args{ctx: context.Background()},
+			args: args{ctx: t.Context()},
 			setup: func(mock sqlmock.Sqlmock) {
 				mock.ExpectPing()
 			},
@@ -84,7 +82,7 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 		{
 			name:   "ping fails",
 			fields: fields{name: "database-primary"},
-			args:   args{ctx: context.Background()},
+			args:   args{ctx: t.Context()},
 			setup: func(mock sqlmock.Sqlmock) {
 				mock.ExpectPing().WillReturnError(databaseUnavailable)
 			},
@@ -96,7 +94,7 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 		{
 			name:   "database client is nil",
 			fields: fields{name: "database-primary"},
-			args:   args{ctx: context.Background()},
+			args:   args{ctx: t.Context()},
 			want: Result{
 				Name: "database-primary", Status: StatusFail, Type: "database",
 				Technology: "postgresql", Error: errors.New("postgresql database client is nil"),
@@ -109,12 +107,11 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 				tt.setup(mock)
 			}
 			c := &postgresqlDatabase{
-				name:      tt.fields.name,
-				db:        tt.fields.db,
-				version:   tt.fields.version,
-				versionMu: tt.fields.versionMu,
-				loaded:    tt.fields.loaded,
-				cached:    tt.fields.cached,
+				name:    tt.fields.name,
+				db:      tt.fields.db,
+				version: tt.fields.version,
+				loaded:  tt.fields.loaded,
+				cached:  tt.fields.cached,
 			}
 			if c.db == nil && tt.setup != nil {
 				c.db = db
@@ -133,12 +130,11 @@ func Test_postgresqlDatabase_Check(t *testing.T) {
 
 func Test_postgresqlDatabase_Name(t *testing.T) {
 	type fields struct {
-		name      string
-		db        *sql.DB
-		version   VersionReader
-		versionMu sync.Mutex
-		loaded    bool
-		cached    string
+		name    string
+		db      *sql.DB
+		version VersionReader
+		loaded  bool
+		cached  string
 	}
 	tests := []struct {
 		name   string
@@ -150,12 +146,11 @@ func Test_postgresqlDatabase_Name(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &postgresqlDatabase{
-				name:      tt.fields.name,
-				db:        tt.fields.db,
-				version:   tt.fields.version,
-				versionMu: tt.fields.versionMu,
-				loaded:    tt.fields.loaded,
-				cached:    tt.fields.cached,
+				name:    tt.fields.name,
+				db:      tt.fields.db,
+				version: tt.fields.version,
+				loaded:  tt.fields.loaded,
+				cached:  tt.fields.cached,
 			}
 			if got := c.Name(); got != tt.want {
 				t.Errorf("Name() = %v, want %v", got, tt.want)
@@ -166,12 +161,11 @@ func Test_postgresqlDatabase_Name(t *testing.T) {
 
 func Test_postgresqlDatabase_Technology(t *testing.T) {
 	type fields struct {
-		name      string
-		db        *sql.DB
-		version   VersionReader
-		versionMu sync.Mutex
-		loaded    bool
-		cached    string
+		name    string
+		db      *sql.DB
+		version VersionReader
+		loaded  bool
+		cached  string
 	}
 	tests := []struct {
 		name   string
@@ -183,12 +177,11 @@ func Test_postgresqlDatabase_Technology(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &postgresqlDatabase{
-				name:      tt.fields.name,
-				db:        tt.fields.db,
-				version:   tt.fields.version,
-				versionMu: tt.fields.versionMu,
-				loaded:    tt.fields.loaded,
-				cached:    tt.fields.cached,
+				name:    tt.fields.name,
+				db:      tt.fields.db,
+				version: tt.fields.version,
+				loaded:  tt.fields.loaded,
+				cached:  tt.fields.cached,
 			}
 			if got := c.Technology(); got != tt.want {
 				t.Errorf("Technology() = %v, want %v", got, tt.want)
@@ -199,12 +192,11 @@ func Test_postgresqlDatabase_Technology(t *testing.T) {
 
 func Test_postgresqlDatabase_Type(t *testing.T) {
 	type fields struct {
-		name      string
-		db        *sql.DB
-		version   VersionReader
-		versionMu sync.Mutex
-		loaded    bool
-		cached    string
+		name    string
+		db      *sql.DB
+		version VersionReader
+		loaded  bool
+		cached  string
 	}
 	tests := []struct {
 		name   string
@@ -216,12 +208,11 @@ func Test_postgresqlDatabase_Type(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &postgresqlDatabase{
-				name:      tt.fields.name,
-				db:        tt.fields.db,
-				version:   tt.fields.version,
-				versionMu: tt.fields.versionMu,
-				loaded:    tt.fields.loaded,
-				cached:    tt.fields.cached,
+				name:    tt.fields.name,
+				db:      tt.fields.db,
+				version: tt.fields.version,
+				loaded:  tt.fields.loaded,
+				cached:  tt.fields.cached,
 			}
 			if got := c.Type(); got != tt.want {
 				t.Errorf("Type() = %v, want %v", got, tt.want)

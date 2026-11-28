@@ -1,5 +1,5 @@
 server:
-  port: "80"
+  port: "8080"
   name: "go-template"
   readHeaderTimeout: "10s"
   readTimeout: "15s"
@@ -13,4 +13,9 @@ server:
       ready: "/health/ready"
       startup: "/health/startup"
 
-
+logger:
+  level: "INFO"
+  format: "JSON"
+  enableFile: false
+  filePath: "./logs"
+  addSource: false

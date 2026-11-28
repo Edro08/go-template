@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
-	github.com/edro08/go-utils v1.0.2
+	github.com/edro08/go-utils v1.1.0
 )
 
 require gopkg.in/yaml.v3 v3.0.1 // indirect

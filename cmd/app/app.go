@@ -14,12 +14,11 @@ import (
 )
 
 type Options struct {
-	Ctx     context.Context
-	TraceID string
-	Server  *http.ServeMux
-	Wg      *sync.WaitGroup
-	Cfg     config.IConfig
-	Logger  logger.ILogger
+	Ctx    context.Context
+	Server *http.ServeMux
+	Wg     *sync.WaitGroup
+	Cfg    config.IConfig
+	Logger logger.ILogger
 }
 
 const (

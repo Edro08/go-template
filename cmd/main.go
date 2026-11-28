@@ -8,10 +8,12 @@ import (
 	"go-template/kit/constants"
 	"go-template/kit/utils"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -23,6 +25,9 @@ import (
 const (
 	tMain = "MAIN"
 
+	envConfigPath     = "CONFIG_PATH"
+	defaultConfigPath = "./config.yaml"
+
 	ckServerPort              = "server.port"
 	ckServerName              = "server.name"
 	ckServerReadHeaderTimeout = "server.readHeaderTimeout"
@@ -30,18 +35,24 @@ const (
 	ckServerWriteTimeout      = "server.writeTimeout"
 	ckServerIdleTimeout       = "server.idleTimeout"
 	ckServerShutdownTimeout   = "server.shutdown.timeout"
+
+	ckLoggerLevel      = "logger.level"
+	ckLoggerFormat     = "logger.format"
+	ckLoggerEnableFile = "logger.enableFile"
+	ckLoggerFilePath   = "logger.filePath"
+	ckLoggerAddSource  = "logger.addSource"
 )
 
 type serverContext struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	traceID   string
-	serveMux  *http.ServeMux
-	server    *http.Server
-	serverErr chan error
-	wg        *sync.WaitGroup
-	cfg       config.IConfig
-	logger    logger.ILogger
+	ctx        context.Context
+	cancel     context.CancelFunc
+	instanceID string
+	serveMux   *http.ServeMux
+	server     *http.Server
+	serverErr  chan error
+	wg         *sync.WaitGroup
+	cfg        config.IConfig
+	logger     logger.ILogger
 }
 
 func main() {
@@ -53,32 +64,31 @@ func main() {
 	appCtx, cancel := context.WithCancel(signalCtx)
 	defer cancel()
 
-	sc.traceID = utils.NewUUID()
-	sc.ctx = context.WithValue(appCtx, constants.LogTraceID, sc.traceID)
+	sc.instanceID = utils.NewUUID()
+	sc.ctx = appCtx
 	sc.cancel = cancel
 
 	sc.serveMux = http.NewServeMux()
 	sc.wg = &sync.WaitGroup{}
 
+	loadConfigurations(&sc)
 	loadLogger(&sc)
 	defer func() {
 		_ = sc.logger.Close()
 	}()
-	loadConfigurations(&sc)
 
 	// 2. Apps
 	// ____________________________________________________________________________________________________
 	ao := app.Options{
-		Ctx:     sc.ctx,
-		TraceID: sc.traceID,
-		Server:  sc.serveMux,
-		Wg:      sc.wg,
-		Cfg:     sc.cfg,
-		Logger:  sc.logger,
+		Ctx:    sc.ctx,
+		Server: sc.serveMux,
+		Wg:     sc.wg,
+		Cfg:    sc.cfg,
+		Logger: sc.logger,
 	}
 
 	if err := app.Initializer(ao); err != nil {
-		sc.logger.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
+		sc.logger.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error())
 	}
 
 	// 3. Server Run and Stop
@@ -87,28 +97,52 @@ func main() {
 	serverStop(&sc)
 }
 
-func loadLogger(sc *serverContext) {
-	l, err := logger.New(logger.Options{})
-	if err != nil {
-		log.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
-	}
-	sc.logger = l
-}
-
 func loadConfigurations(sc *serverContext) {
 	cfg := config.New(config.Options{})
-	if err := cfg.LoadFile("./config.yaml"); err != nil {
-		sc.logger.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
+	if err := cfg.LoadFile(resolveConfigPath()); err != nil {
+		log.Fatal(tMain, " ", constants.LogStatus, "=", constants.LogFailure, " ", constants.LogError, "=", err.Error(), " ", constants.LogInstanceID, "=", sc.instanceID)
 	}
 
 	sc.cfg = cfg
+}
+
+func resolveConfigPath() string {
+	if path := strings.TrimSpace(os.Getenv(envConfigPath)); path != "" {
+		return path
+	}
+	return defaultConfigPath
+}
+
+func loadLogger(sc *serverContext) {
+	minLevel, _ := logger.ParseLevel(sc.cfg.GetString(ckLoggerLevel))
+	format, _ := logger.ParseFormat(sc.cfg.GetString(ckLoggerFormat))
+
+	l, err := logger.New(logger.Options{
+		MinLevel:         minLevel,
+		Format:           format,
+		EnableFile:       sc.cfg.GetBool(ckLoggerEnableFile),
+		FilePath:         sc.cfg.GetString(ckLoggerFilePath),
+		AddSource:        sc.cfg.GetBool(ckLoggerAddSource),
+		ContextExtractor: extractTraceAttrs,
+	})
+	if err != nil {
+		log.Fatal(tMain, " ", constants.LogStatus, "=", constants.LogFailure, " ", constants.LogError, "=", err.Error(), " ", constants.LogInstanceID, "=", sc.instanceID)
+	}
+	sc.logger = l.With(constants.LogInstanceID, sc.instanceID)
+}
+
+func extractTraceAttrs(ctx context.Context) []slog.Attr {
+	if id, ok := ctx.Value(constants.CtxTraceID).(string); ok && id != "" {
+		return []slog.Attr{slog.String(constants.LogTraceID, id)}
+	}
+	return nil
 }
 
 func serverStart(sc *serverContext) {
 	port := sc.cfg.GetString(ckServerPort)
 	serverName := sc.cfg.GetString(ckServerName)
 	if _, err := strconv.Atoi(port); err != nil {
-		sc.logger.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
+		sc.logger.Fatal(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error())
 	}
 
 	sc.server = &http.Server{
@@ -127,17 +161,15 @@ func serverStart(sc *serverContext) {
 		}
 	}()
 
-	sc.logger.Info(tMain, constants.LogStatus, fmt.Sprintf("Start server %s in port %s", serverName, port), constants.LogTraceID, sc.traceID)
+	sc.logger.Info(tMain, constants.LogStatus, fmt.Sprintf("Start server %s in port %s", serverName, port))
 }
 
 func serverStop(sc *serverContext) {
 	select {
 	case <-sc.ctx.Done():
-		sc.logger.Info(tMain, constants.LogStatus, "termination signal received via context", constants.LogTraceID, sc.traceID)
-		break
+		sc.logger.Info(tMain, constants.LogStatus, "termination signal received via context")
 	case err := <-sc.serverErr:
-		sc.logger.Error(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
-		break
+		sc.logger.Error(tMain, constants.LogStatus, constants.LogFailure, constants.LogError, err.Error())
 	}
 
 	// Notify workers and other components that shutdown has started.
@@ -147,41 +179,45 @@ func serverStop(sc *serverContext) {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
+	allDone := shutdownComponents(sc, shutdownCtx)
+
+	select {
+	case <-allDone:
+		sc.logger.Info(tMain, constants.LogStatus, "all components shut down cleanly")
+	case <-shutdownCtx.Done():
+		sc.logger.Warn(tMain, constants.LogStatus, "shutdown limit reached", "timeout", timeout.String())
+	}
+
+	sc.logger.Info(tMain, constants.LogStatus, "Application shutdown finished")
+}
+
+func shutdownComponents(sc *serverContext, shutdownCtx context.Context) <-chan struct{} {
 	allDone := make(chan struct{})
 	go func() {
 		var internalWg sync.WaitGroup
 
-		// Sub-tarea A: Apagar Servidor HTTP
 		internalWg.Add(1)
 		go func() {
 			defer internalWg.Done()
 			sc.server.SetKeepAlivesEnabled(false)
 			if err := sc.server.Shutdown(shutdownCtx); err != nil {
-				sc.logger.Error(tMain, "http server shutdown error", constants.LogError, err.Error(), constants.LogTraceID, sc.traceID)
+				sc.logger.Error(tMain, "http server shutdown error", constants.LogError, err.Error())
 				_ = sc.server.Close()
 			}
 		}()
 
-		// Sub-tarea B: Esperar WaitGroup genérico (Bots, workers, etc.)
 		internalWg.Add(1)
 		go func() {
 			defer internalWg.Done()
 			sc.wg.Wait()
 		}()
 
-		sc.logger.Info(tMain, constants.LogStatus, "waiting for all components to close...", constants.LogTraceID, sc.traceID)
+		sc.logger.Info(tMain, constants.LogStatus, "waiting for all components to close...")
 		internalWg.Wait()
 		close(allDone)
 	}()
 
-	select {
-	case <-allDone:
-		sc.logger.Info(tMain, constants.LogStatus, "all components shut down cleanly", constants.LogTraceID, sc.traceID)
-	case <-shutdownCtx.Done():
-		sc.logger.Warn(tMain, constants.LogStatus, "shutdown limit reached", "timeout", timeout.String(), constants.LogTraceID, sc.traceID)
-	}
-
-	sc.logger.Info(tMain, constants.LogStatus, "Application shutdown finished", constants.LogTraceID, sc.traceID)
+	return allDone
 }
 
 func (sc *serverContext) getDurationWithDefault(key string, df time.Duration) time.Duration {

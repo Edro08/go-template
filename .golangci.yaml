@@ -12,11 +12,6 @@ linters:
     - staticcheck  
     - gosec  
   settings:  
-    # Configuración específica para el linter staticcheck  
-    staticcheck:  
-      checks:  
-        # Deshabilita la regla SA1029: "no usar tipos básicos como llaves en context.WithValue"  
-        - "-SA1029"  
     # Configuración específica para el linter revive  
     revive:  
       # Establece el nivel de severidad por defecto para las alertas  

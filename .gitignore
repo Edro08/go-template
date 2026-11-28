@@ -1,2 +1,28 @@
+# IDEs & editors
 /.vscode/
 /.idea/
+*.swp
+*.swo
+
+# Binaries & build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bin/
+/dist/
+/go-template
+
+# Test & coverage outputs
+*.test
+coverage.out
+coverage.html
+
+# Runtime logs & local environment
+/log/
+/logs/
+*.log
+.env
+.env.*
+config.local.yaml

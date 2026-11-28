@@ -49,18 +49,10 @@ func (h *Handler) Ready(w http.ResponseWriter, r *http.Request) {
 		waitGroup.Add(1)
 		go func(index int, dependency checks.Check) {
 			defer waitGroup.Done()
-			if dependency == nil {
-				failed.Store(true)
-				return
-			}
-
-			result := dependency.Check(ctx)
+			result, ok := h.runCheck(ctx, dependency)
 			results[index] = result
-			if result.Status != checks.StatusOK {
+			if !ok {
 				failed.Store(true)
-				if h.logger != nil && result.Error != nil {
-					h.logger.Error("readiness check failed", "check", result.Name, "error", result.Error)
-				}
 			}
 		}(i, check)
 	}
@@ -75,6 +67,23 @@ func (h *Handler) Ready(w http.ResponseWriter, r *http.Request) {
 		Status: statusText(status),
 		Checks: results,
 	})
+}
+
+func (h *Handler) runCheck(ctx context.Context, dependency checks.Check) (checks.Result, bool) {
+	if dependency == nil {
+		return checks.Result{}, false
+	}
+
+	result := dependency.Check(ctx)
+	if result.Status == checks.StatusOK {
+		return result, true
+	}
+
+	if h.logger != nil && result.Error != nil {
+		h.logger.Error("readiness check failed", "check", result.Name, "error", result.Error)
+	}
+
+	return result, false
 }
 
 // Startup handles the startup endpoint.

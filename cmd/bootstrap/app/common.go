@@ -1,25 +1,14 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
-
-	"github.com/edro08/go-utils/config"
-	"github.com/edro08/go-utils/logger"
 
 	"go-template/internal/health"
+	"go-template/internal/health/checks"
+	"go-template/kit/errs"
 )
-
-type Options struct {
-	Ctx    context.Context
-	Server *http.ServeMux
-	Wg     *sync.WaitGroup
-	Cfg    config.IConfig
-	Logger logger.ILogger
-}
 
 const (
 	ckHealthLive    = "server.health.endpoints.live"
@@ -27,16 +16,9 @@ const (
 	ckHealthStartup = "server.health.endpoints.startup"
 )
 
-func Initializer(ao Options) error {
-	if err := Health(ao); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func Health(ao Options) error {
-	handler := health.NewHandler(ao.Logger)
+// Health registers liveness, readiness, and startup probe routes on the HTTP mux.
+func Health(ao Options, deps ...checks.Check) (*health.Handler, error) {
+	handler := health.NewHandler(ao.Logger, deps...)
 
 	routes := []struct {
 		key     string
@@ -50,12 +32,11 @@ func Health(ao Options) error {
 	for _, route := range routes {
 		path := ao.Cfg.GetString(route.key)
 		if path == "" || !strings.HasPrefix(path, "/") {
-			return fmt.Errorf("invalid health endpoint path for %s: %q", route.key, path)
+			return nil, fmt.Errorf("%w: invalid health endpoint path for %s: %q", errs.ErrMissingValue, route.key, path)
 		}
 
 		ao.Server.HandleFunc("GET "+path, route.handler)
 	}
 
-	handler.MarkStartupReady()
-	return nil
+	return handler, nil
 }

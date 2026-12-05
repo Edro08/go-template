@@ -27,7 +27,7 @@ linters:
           arguments: [ 4 ]  
         # Controla el límite de valores de retorno en la firma de la función (máximo 3) (ej. func() (a, b, c))  
         - name: function-result-limit  
-          arguments: [ 2 ]  
+          arguments: [ 3 ]  
         # Controla la complejidad cognitiva para asegurar que el código sea fácil de entender  
         - name: cognitive-complexity  
           severity: error  
